@@ -1,0 +1,18 @@
+# The home page shows the first ones, /all/ shows every one.
+# `photo` is what the field draws on hover, `crop` is the part of it worth showing: x y width height.
+- name: DodoBrands
+  url: https://dodobrands.io/ru/
+  photo: /dodobrands.webp
+  crop: 115 110 410 256
+- name: State Philharmonic
+  url: https://state-philharmony.netlify.app/
+  photo: /philarmonic.webp
+  crop: 50 10 440 420
+- name: The Future Company
+  url: https://tfc.kz
+  photo: /tfc.webp
+  crop: 10 15 590 480
+- name: Flora Decor
+  url: https://flora-decor.netlify.app/
+  photo: /flora-decor.webp
+  crop: 115 110 410 256

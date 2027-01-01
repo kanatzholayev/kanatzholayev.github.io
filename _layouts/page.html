@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title>{{ page.title | default: site.title | escape }}</title>
+    <meta name="description" content="{{ page.description | default: site.description | escape }}">
+    <meta name="color-scheme" content="light dark">
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+    <meta name="theme-color" content="#0e1524" media="(prefers-color-scheme: dark)">
+    <meta property="og:title" content="{{ page.title | default: site.title | escape }}">
+    <meta property="og:description" content="{{ page.description | default: site.description | escape }}">
+    <meta property="og:url" content="{{ page.url | absolute_url }}">
+    <meta property="og:type" content="{% if page.layout == 'note' %}article{% else %}website{% endif %}">
+    <meta property="og:site_name" content="Kanat Zholayev Portfolio">
+    <meta property="og:image" content="https://kanatzholayev.github.io/share.png">
+    <meta name="twitter:card" content="summary_large_image">
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="preload" href="/fonts/onest.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="/site.css">
+    <link rel="alternate" type="application/atom+xml" title="{{ site.title }}" href="/notes.xml">
+    <script type="module" src="/main.mjs"></script>
+  </head>
+  <body>
+    <canvas aria-hidden="true"></canvas>
+    <main>
+      <nav class="label" aria-label="Site">
+        {%- unless page.url == "/" %}<a class="home" href="/">Home</a>{% endunless %}
+        <span class="languages" role="group" aria-label="Language">
+          <button type="button" lang="en" aria-label="English">EN</button>
+          <button type="button" lang="ru" aria-label="Русский">RU</button>
+          <button type="button" lang="kk" aria-label="Қазақша">KZ</button>
+        </span>
+      </nav>
+
+{{ content }}
+    </main>
+  </body>
+</html>

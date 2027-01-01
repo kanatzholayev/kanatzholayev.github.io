@@ -1,33 +1,42 @@
 // The page itself is written in English. Strings without a translation stay as they are.
-// The typeface has no "ә", so the Kazakh texts avoid it.
-export const TEXTS = {
+// The label typeface has no "ә", so the Kazakh labels avoid it.
+// Notes keep the language they were written in.
+const TEXTS = {
   en: {},
   ru: {
     "Kanat Zholayev": "Канат Жолаев",
-    "Full-stack developer, Astana": "Full-stack разработчик, Астана",
-    "About": "Обо мне",
-    "Skills": "Навыки",
+    "Full-stack developer": "Full-stack разработчик",
+    "Astana": "Астана",
+    "I build web products from the interface to the database. Outside of work I make":
+      "Делаю веб-продукты от интерфейса до базы данных. В свободное время пишу",
+    "music": "музыку",
+    "CV": "Резюме",
+    "Email": "Почта",
+    "Latest": "Последнее",
+    "View all": "Смотреть всё",
+    "Home": "На главную",
+    "Everything": "Всё сразу",
+    "Notes": "Заметки",
     "Projects": "Проекты",
-    "Contact": "Контакты",
-    "Back": "Назад",
-    "Open CV": "Открыть резюме",
-    "I build web products from the interface to the database: React and Vue in the browser, Node.js behind them.":
-      "Делаю веб-продукты целиком, от интерфейса до базы данных: React и Vue в браузере, Node.js на сервере.",
     "State Philharmonic": "Госфилармония",
     "More on GitHub": "Ещё на GitHub",
   },
   kk: {
     "Kanat Zholayev": "Қанат Жолаев",
-    "Full-stack developer, Astana": "Full-stack бағдарламашы, Астана",
-    "About": "Мен туралы",
-    "Skills": "Дағдылар",
+    "Full-stack developer": "Full-stack бағдарламашы",
+    "Astana": "Астана",
+    "I build web products from the interface to the database. Outside of work I make":
+      "Интерфейстен дерекқорға дейін веб-өнімдер жасаймын. Бос уақытымда айналысатыным –",
+    "music": "музыка",
+    "CV": "Түйіндеме",
+    "Email": "Пошта",
+    "Latest": "Соңғылары",
+    "View all": "Толық тізім",
+    "Home": "Басты бет",
+    "Everything": "Барлығы",
+    "Notes": "Жазбалар",
     "Projects": "Жобалар",
-    "Contact": "Байланыс",
-    "Back": "Артқа",
-    "Open CV": "Түйіндемені ашу",
-    "I build web products from the interface to the database: React and Vue in the browser, Node.js behind them.":
-      "Интерфейстен дерекқорға дейін веб-өнімдер жасаймын: браузерде React пен Vue, серверде Node.js.",
-    "State Philharmonic": "Мемлекеттік филармония",
+    "State Philharmonic": "Филармония",
     "More on GitHub": "GitHub-та тағы",
   },
 };
@@ -50,17 +59,30 @@ function remember(language) {
   }
 }
 
+const translate = text => TEXTS[document.documentElement.lang][text] ?? text;
+
+// Every piece of text on the page, with the spaces around it kept apart.
+function pieces() {
+  const walker = document.createTreeWalker(document.querySelector("main"), NodeFilter.SHOW_TEXT);
+  const found = [];
+  while (walker.nextNode()) {
+    const node = walker.currentNode;
+    const [, before, text, after] = node.data.match(/^(\s*)(.*?)(\s*)$/s);
+    if (text) found.push({ node, before, text, after });
+  }
+  return found;
+}
+
 // Shows the saved language, or the first one the browser asks for, and wires up the switch.
-export function setupLanguages(changed) {
+export function setupLanguages() {
   const buttons = [...document.querySelectorAll(".languages button")];
-  const originals = [...document.querySelectorAll("h1, header p, .screen > *")].map(element => [element, element.textContent]);
+  const texts = pieces(), title = document.title;
 
   function show(language) {
     document.documentElement.lang = language;
-    for (const [element, text] of originals) element.textContent = TEXTS[language][text] ?? text;
-    document.title = TEXTS[language]["Kanat Zholayev"] ?? "Kanat Zholayev";
+    for (const { node, before, text, after } of texts) node.data = before + translate(text) + after;
+    document.title = document.querySelector(`h1 > [lang="${language}"]`)?.textContent ?? translate(title);
     for (const button of buttons) button.setAttribute("aria-pressed", button.lang === language);
-    changed();
   }
 
   for (const button of buttons) {

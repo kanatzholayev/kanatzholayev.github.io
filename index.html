@@ -1,77 +1,31 @@
-<!DOCTYPE html>
-<html lang="en">
-  <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <title>Kanat Zholayev</title>
-    <meta name="description" content="Kanat Zholayev, full-stack developer in Astana.">
-    <meta name="theme-color" content="#0e1524">
-    <meta property="og:title" content="Kanat Zholayev">
-    <meta property="og:description" content="Full-stack developer in Astana.">
-    <meta property="og:url" content="https://kanatzholayev.github.io/">
-    <meta property="og:type" content="website">
-    <meta property="og:site_name" content="Kanat Zholayev Portfolio">
-    <meta property="og:image" content="https://kanatzholayev.github.io/share.png">
-    <meta name="twitter:card" content="summary_large_image">
-    <link rel="icon" type="image/png" href="favicon.png">
-    <link rel="preload" href="fonts/departure-mono.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="stylesheet" href="site.css">
-    <script type="module" src="main.mjs"></script>
-  </head>
-  <body>
-    <canvas aria-hidden="true"></canvas>
-    <main>
-      <header>
-        <h1>Kanat Zholayev</h1>
-        <p>Full-stack developer, Astana</p>
-      </header>
+---
+layout: page
+---
+<header>
+  <h1 class="name">Kanat Zholayev</h1>
+  <p class="label">Full-stack developer<br><span>Astana</span> <time class="clock"></time></p>
+</header>
 
-      <div class="languages" role="group" aria-label="Language">
-        <button type="button" lang="en" aria-label="English">EN</button>
-        <button type="button" lang="ru" aria-label="Русский">RU</button>
-        <button type="button" lang="kk" aria-label="Қазақша">KZ</button>
-      </div>
+<p class="bio">I build web products from the interface to the database. Outside of work I make <a href="https://open.spotify.com/artist/3aly4xJOy3LVznzvRIvFYC" target="_blank" rel="noopener noreferrer">music</a>.</p>
 
-      <nav id="menu" class="screen" aria-label="Main">
-        <a href="#about" data-screen="about">About</a>
-        <a href="#skills" data-screen="skills">Skills</a>
-        <a href="#projects" data-screen="projects">Projects</a>
-        <a href="#contact" data-screen="contact">Contact</a>
-      </nav>
+<div class="contact">
+  <ul class="label">
+    <li><a href="/cv.pdf" target="_blank" rel="noopener">CV</a></li>
+    <li><a href="mailto:jolaev.k@gmail.com">Email</a></li>
+    <li><a href="https://github.com/kanatzholayev" target="_blank" rel="noopener noreferrer">GitHub</a></li>
+    <li><a href="https://linkedin.com/in/kanatzholayev" target="_blank" rel="noopener noreferrer">LinkedIn</a></li>
+  </ul>
+  {% include signature.html %}
+</div>
 
-      <section id="about" class="screen">
-        <h2>About</h2>
-        <p>I build web products from the interface to the database: React and Vue in the browser, Node.js behind them.</p>
-        <a href="cv.pdf" data-screen="page" target="_blank" rel="noopener">Open CV</a>
-        <a href="#menu" data-screen="back">Back</a>
-      </section>
-
-      <section id="skills" class="screen">
-        <h2>Skills</h2>
-        <p>TypeScript, React, Vue, Next.js, Tailwind CSS</p>
-        <p>Node.js, Express, MySQL, Supabase</p>
-        <p>Docker, Kubernetes, CI/CD, Git, Bash</p>
-        <a href="#menu" data-screen="back">Back</a>
-      </section>
-
-      <section id="projects" class="screen">
-        <h2>Projects</h2>
-        <a href="https://dodobrands.io/ru/" data-screen="dodobrands" target="_blank" rel="noopener noreferrer">DodoBrands</a>
-        <a href="https://state-philharmony.netlify.app/" data-screen="philarmonic" target="_blank" rel="noopener noreferrer">State Philharmonic</a>
-        <a href="https://tfc.kz" data-screen="tfc" target="_blank" rel="noopener noreferrer">The Future Company</a>
-        <a href="https://flora-decor.netlify.app/" data-screen="flora-decor" target="_blank" rel="noopener noreferrer">Flora Decor</a>
-        <a href="https://github.com/kanatzholayev?tab=repositories" data-screen="open" target="_blank" rel="noopener noreferrer">More on GitHub</a>
-        <a href="#menu" data-screen="back">Back</a>
-      </section>
-
-      <section id="contact" class="screen">
-        <h2>Contact</h2>
-        <a href="mailto:jolaev.k@gmail.com" data-screen="contact">jolaev.k@gmail.com</a>
-        <a href="https://github.com/kanatzholayev" data-screen="open" target="_blank" rel="noopener noreferrer">GitHub</a>
-        <a href="https://linkedin.com/in/kanatzholayev" data-screen="open" target="_blank" rel="noopener noreferrer">LinkedIn</a>
-        <a href="https://open.spotify.com/artist/3aly4xJOy3LVznzvRIvFYC" data-screen="open" target="_blank" rel="noopener noreferrer">Spotify</a>
-        <a href="#menu" data-screen="back">Back</a>
-      </section>
-    </main>
-  </body>
-</html>
+{% comment %} Five lines at most: up to two notes, and projects for the rest. {% endcomment %}
+{% assign notes = site.posts | slice: 0, 2 %}
+{% assign room = 5 | minus: notes.size %}
+<section class="latest label">
+  <h2>Latest</h2>
+  <ul>
+    {% for note in notes %}{% include note.html note=note %}{% endfor %}
+    {% for project in site.data.projects limit: room %}{% include project.html project=project %}{% endfor %}
+  </ul>
+  <a class="more" href="/all/">View all</a>
+</section>

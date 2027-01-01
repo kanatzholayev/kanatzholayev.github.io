@@ -1,233 +1,214 @@
-import { PALETTE, TRAIN, dither, paint } from "./scene.mjs";
-import { EXTENT, SCREEN, paintComputer } from "./computer.mjs";
-import { isPreview, picture } from "./screens.mjs";
+import { TRAIN, compose, landscape, layout, mix, photo } from "./field.mjs";
+import { photoOf } from "./photos.mjs";
+import { clock, skyAt } from "./sky.mjs";
 import { setupLanguages } from "./language.mjs";
 
 const canvas = document.querySelector("canvas");
 const context = canvas.getContext("2d");
 const still = matchMedia("(prefers-reduced-motion: reduce)");
-const touch = matchMedia("(hover: none)");
-// Canvas pixels are stored as little-endian ABGR.
-const colors = PALETTE.map(hex => parseInt("ff" + hex.slice(5) + hex.slice(3, 5) + hex.slice(1, 3), 16));
+const dark = matchMedia("(prefers-color-scheme: dark)");
+// The same width as in site.css.
+const beside = matchMedia("(min-width: 900px)");
 
-// The sun sinks a little with every line of the menu.
-const SUN = { menu: 1.1, about: 0.8, skills: 0.5, projects: 0.2, contact: -0.1 };
-// The desk faces the menu on the left.
-const REST = { yaw: 0.45, pitch: 0.26 };
-const IDLE = 90;
-const clamp = (value, low, high) => Math.min(Math.max(value, low), high);
+// The train moves one cell per step.
+const STEP = 90;
+const DISSOLVE = 0.45;
 
-const page = () => (Object.hasOwn(SUN, location.hash.slice(1)) ? location.hash.slice(1) : "menu");
-const linksOf = id => [...document.getElementById(id).querySelectorAll("a")];
+let cell, scene, image, output, colors;
+let sky = skyAt(new Date());
+// The sun or the moon. It is pulled to its place in the sky unless a hand holds it.
+const disc = { x: 0, y: 0, vx: 0, vy: 0, held: null };
+let train = -TRAIN;
+let ripples = [];
 
-let pixel = 3, sun = SUN[page()], train = 0;
-let last = 0, ticked = 0, advanced = 0, stale = true;
+// The field dissolves from `before` to `after`. Null stands for the landscape, which keeps moving.
+let wanted = null, before = null, after = null, progress = 1, shown = null;
+let last = 0, stepped = 0, stale = true;
 
-// Menu cursor
-
-const cursors = {};
-const currentLink = () => linksOf(page())[cursors[page()] ?? 0];
-let shown = "", reveal = 0;
-
-function setCursor(index) {
-  const id = page();
-  cursors[id] = index;
-  document.querySelector(".cursor")?.classList.remove("cursor");
-  const link = currentLink();
-  link.classList.add("cursor");
-  if (shown !== link.dataset.screen) {
-    shown = link.dataset.screen;
-    reveal = still.matches ? 1 : 0;
-    stale = true;
-  }
+function readColors() {
+  const style = getComputedStyle(document.documentElement);
+  // Canvas pixels are stored as little-endian ABGR.
+  colors = ["--paper", "--faint", "--ink", "--sun"].map(name => {
+    const hex = style.getPropertyValue(name).trim();
+    return parseInt("ff" + hex.slice(5) + hex.slice(3, 5) + hex.slice(1, 3), 16);
+  });
 }
 
-function pointAt(event) {
-  const index = linksOf(page()).indexOf(event.target.closest?.("a"));
-  if (index >= 0) setCursor(index);
-}
-document.addEventListener("pointerover", pointAt);
-document.addEventListener("focusin", pointAt);
+// Pictures
 
-// Touch screens have no hover, so the monitor leafs through the projects by itself.
-function leaf(now) {
-  if (!touch.matches || page() !== "projects" || drag || now - advanced < 2600) return;
-  advanced = now;
-  const links = linksOf("projects");
-  if (links.includes(document.activeElement)) return;
-  const previews = links.filter(link => isPreview(link.dataset.screen)).length;
-  setCursor(((cursors.projects ?? 0) + 1) % previews);
-}
+const view = () => landscape(scene, { x: disc.x, y: disc.y, day: sky.day, train });
 
-// The desk
-
-const view = { yaw: REST.yaw + Math.PI * 2, pitch: 0.7 };
-const lean = { yaw: 0, pitch: 0 };
-const desk = { x: 0, y: 0, size: 0, ceiling: 0 };
-let place = desk, spin = 0, loose = false, drag = null, hits = () => false;
-
-// Finds the room the text leaves free: beside it on wide screens, below it on tall ones.
-function arrange() {
-  const { width, height } = canvas;
-  const boxes = [...document.getElementById(page()).children].map(child => child.getBoundingClientRect());
-  if (height > width) {
-    const top = Math.max(...boxes.map(box => box.bottom)) / pixel;
-    const size = Math.min((height * 0.96 - top) / EXTENT.height, width * 0.74 / EXTENT.width);
-    return { x: width * 0.54, y: height * 0.95 - size * 25, size, ceiling: top };
-  }
-  const left = Math.max(width * 0.5, Math.max(...boxes.map(box => box.right)) / pixel);
-  const size = Math.min(height * 0.56 / EXTENT.height, (width - left) * 0.9 / EXTENT.width);
-  return { x: Math.max(width * 0.72, left + size * EXTENT.width / 2), y: height * 0.62, size, ceiling: 0 };
-}
-
-// Moves a value towards its goal and tells whether it is still on the way.
-function approach(object, key, goal, amount, close) {
-  const gap = goal - object[key];
-  object[key] = Math.abs(gap) < close ? goal : object[key] + gap * amount;
-  return object[key] !== goal;
-}
-
-function turnDesk(dt) {
-  const amount = still.matches ? 1 : 1 - Math.exp(-dt * 3.4);
-  let moving = ["x", "y", "ceiling"].map(key => approach(desk, key, place[key], amount, 0.2)).includes(true);
-  moving = approach(desk, "size", place.size, amount, 0.005) || moving;
-  if (drag) return true;
-  if (Math.abs(spin) > 0.02) {
-    view.yaw += spin * dt;
-    spin *= Math.exp(-dt * 2.6);
-    return true;
-  }
-  if (loose) return moving;
-  moving = approach(view, "yaw", REST.yaw + lean.yaw, amount, 0.002) || moving;
-  return approach(view, "pitch", REST.pitch + lean.pitch, amount, 0.002) || moving;
-}
-
-function openPage() {
-  loose = false;
-  spin = 0;
-  // Unwinds whole turns so that the desk comes back the short way.
-  view.yaw = REST.yaw + Math.atan2(Math.sin(view.yaw - REST.yaw), Math.cos(view.yaw - REST.yaw));
-  advanced = performance.now();
-  setCursor(page() === "menu" ? cursors.menu ?? 0 : 0);
-  place = arrange();
+function show(cells) {
+  // A dissolve that is cut short goes on from what it has reached.
+  before = progress < 1 ? shown : after;
+  after = cells;
+  progress = still.matches ? 1 : 0;
   stale = true;
 }
 
-const onDesk = event => hits(Math.floor(event.clientX / pixel), Math.floor(event.clientY / pixel));
+// Takes the link to a project, or null for the landscape.
+async function showPhoto(link) {
+  wanted = link;
+  const shades = link && await photoOf(link.dataset.photo, link.dataset.crop.split(" ").map(Number), scene).catch(() => null);
+  // The pointer may have moved on while the file was loading.
+  if (wanted !== link) return;
+  const cells = shades && photo(scene, { ...shades, dark: dark.matches });
+  if (cells || after) show(cells);
+}
 
-canvas.addEventListener("pointerdown", event => {
-  if (drag || event.button) return;
-  drag = { id: event.pointerId, x: event.clientX, y: event.clientY, at: event.timeStamp, moved: false, tap: onDesk(event) };
-  canvas.setPointerCapture(event.pointerId);
-});
+for (const link of document.querySelectorAll("[data-photo]")) {
+  link.addEventListener("pointerenter", event => { if (event.pointerType === "mouse") showPhoto(link); });
+  link.addEventListener("focus", () => showPhoto(link));
+  for (const type of ["pointerleave", "blur"]) link.addEventListener(type, () => showPhoto(null));
+}
+
+// Labels spell themselves out again under the mouse.
+const SIGNS = "#/\\<>[]{}*+=-_";
+for (const link of document.querySelectorAll(".label a")) {
+  let timer = 0;
+  link.addEventListener("pointerenter", event => {
+    if (event.pointerType !== "mouse" || still.matches || timer) return;
+    // The text node stays the same one, because the language switch writes to it.
+    const version = link.querySelector(`[lang="${document.documentElement.lang}"]`);
+    const node = (version ?? link).firstChild, text = node.data;
+    let known = 0;
+    timer = setInterval(() => {
+      known += Math.max(1, text.length / 10);
+      node.data = text.slice(0, known) + Array.from(text.slice(known), sign =>
+        sign === " " ? sign : SIGNS[Math.floor(Math.random() * SIGNS.length)]).join("");
+      if (known < text.length) return;
+      clearInterval(timer);
+      timer = 0;
+    }, 35);
+  });
+}
+
+// Touching the field
+
+function cellAt(event) {
+  const box = canvas.getBoundingClientRect();
+  return { x: (event.clientX - box.left) / cell, y: (event.clientY - box.top) / cell };
+}
+const onDisc = ({ x, y }) => !after && Math.hypot(x - disc.x, y - disc.y) < scene.radius * 1.15;
+
+function ripple(point, force) {
+  if (still.matches) return;
+  ripples = [...ripples.slice(-7), { ...point, age: 0, force }];
+}
+
+let trail = { x: 0, y: 0 };
 canvas.addEventListener("pointermove", event => {
-  if (event.pointerId !== drag?.id) return;
-  const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
-  if (!drag.moved && Math.hypot(dx, dy) < 6) return;
-  const seconds = Math.max(event.timeStamp - drag.at, 8) / 1000;
-  Object.assign(drag, { moved: true, x: event.clientX, y: event.clientY, at: event.timeStamp });
-  loose = true;
-  view.yaw -= dx * 0.009;
-  view.pitch = clamp(view.pitch + dy * 0.006, 0.04, 1.2);
-  spin = clamp(-dx * 0.009 / seconds, -9, 9);
+  const point = cellAt(event);
+  if (disc.held?.id === event.pointerId) {
+    disc.x = point.x + disc.held.x;
+    disc.y = Math.min(point.y + disc.held.y, scene.horizon + scene.radius);
+    stale = true;
+    return;
+  }
+  canvas.classList.toggle("near", onDisc(point));
+  if (Math.hypot(point.x - trail.x, point.y - trail.y) < 14) return;
+  trail = point;
+  ripple(point, 0.6);
 });
-function release(event) {
-  if (event.pointerId !== drag?.id) return;
-  const { moved, tap, at } = drag;
-  drag = null;
-  if (still.matches || event.timeStamp - at > 80) spin = 0;
-  stale = true;
-  if (!moved && tap && event.type === "pointerup") currentLink().click();
+canvas.addEventListener("pointerdown", event => {
+  if (event.button || disc.held) return;
+  const point = cellAt(event);
+  if (!onDisc(point)) return ripple(point, 1);
+  disc.held = { id: event.pointerId, x: disc.x - point.x, y: disc.y - point.y };
+  canvas.setPointerCapture(event.pointerId);
+  canvas.classList.add("held");
+});
+for (const type of ["pointerup", "pointercancel"]) {
+  canvas.addEventListener(type, event => {
+    if (disc.held?.id !== event.pointerId) return;
+    disc.held = null;
+    canvas.classList.remove("held");
+    stale = true;
+  });
 }
-canvas.addEventListener("pointerup", release);
-canvas.addEventListener("pointercancel", release);
 
-// The desk turns slightly after the mouse.
-addEventListener("pointermove", event => {
-  if (event.pointerType !== "mouse" || still.matches) return;
-  lean.yaw = (0.6 - event.clientX / innerWidth) * 0.35;
-  lean.pitch = (event.clientY / innerHeight - 0.5) * 0.16;
-  if (!drag) canvas.classList.toggle("over", event.target === canvas && onDesk(event));
-});
+// Pulls the disc towards its place with a little bounce. Tells whether it is still moving.
+function swing(dt) {
+  if (disc.held) return false;
+  const home = scene.place(sky.progress);
+  if (still.matches || Math.hypot(home.x - disc.x, home.y - disc.y, disc.vx, disc.vy) < 0.3) {
+    const moved = disc.x !== home.x || disc.y !== home.y;
+    Object.assign(disc, home, { vx: 0, vy: 0 });
+    return moved;
+  }
+  disc.vx += ((home.x - disc.x) * 42 - disc.vx * 8) * dt;
+  disc.vy += ((home.y - disc.y) * 42 - disc.vy * 8) * dt;
+  disc.x += disc.vx * dt;
+  disc.y += disc.vy * dt;
+  return true;
+}
+
+// Clock
+
+const clockFace = document.querySelector(".clock");
+
+function tellTime() {
+  sky = skyAt(new Date());
+  if (clockFace) clockFace.textContent = clock(sky.now);
+}
 
 // Drawing
 
-function screenPixels() {
-  const full = picture(shown);
-  if (reveal >= 1) return full;
-  // A new picture is drawn from the top, behind one bright line.
-  const pixels = new Uint8Array(full.length), rows = Math.floor(reveal * SCREEN[1]);
-  pixels.set(full.subarray(0, rows * SCREEN[0]));
-  return pixels.fill(3, rows * SCREEN[0], (rows + 1) * SCREEN[0]);
-}
-
 function draw() {
-  const { width, height } = canvas;
-  // The sun stands right behind the desk, except on phones, where it shows beside it.
-  const sunX = height > width ? width * 0.74 : desk.x + width * 0.02;
-  const scene = paint(width, height, { sun, sunX, ceiling: desk.ceiling, train });
-  if (desk.size > 0.7) hits = paintComputer(scene, width, height, { ...desk, ...view, screen: screenPixels(), dither });
-  else hits = () => false;
-  const image = context.createImageData(width, height), pixels = new Uint32Array(image.data.buffer);
-  for (let i = 0; i < pixels.length; i++) pixels[i] = colors[scene[i]];
+  const next = after ?? view();
+  shown = progress < 1 ? mix(scene, { before: before ?? view(), after: next, progress }) : next;
+  compose(scene, { cells: shown, ripples, colors, output });
   context.putImageData(image, 0, 0);
 }
 
 function frame(now) {
   requestAnimationFrame(frame);
-  const dt = Math.min(now - last, 60) / 1000;
+  const dt = Math.min(now - last, 40) / 1000;
   last = now;
-  let busy = turnDesk(dt) || stale;
+  let busy = swing(dt) || stale || ripples.length > 0;
   stale = false;
-  if (reveal < 1) {
-    reveal += dt * 3.5;
+  ripples = ripples.filter(ring => (ring.age += dt) < 1.6);
+  if (progress < 1) {
+    progress += dt / DISSOLVE;
     busy = true;
   }
-  if (now - ticked >= IDLE) {
-    ticked = now;
-    const step = still.matches ? 2 : 0.05, before = sun;
-    sun += clamp(SUN[page()] - sun, -step, step);
-    if (still.matches) busy ||= sun !== before;
-    else {
-      leaf(now);
-      // The train leaves on the right and comes back after a pause.
-      train = train > canvas.width * 1.6 ? -TRAIN : train + 1;
-      busy = true;
-    }
+  if (!still.matches && now - stepped >= STEP) {
+    stepped = now;
+    // The train leaves on the right and comes back after a pause.
+    train = train > scene.width * 1.6 ? -TRAIN : train + 1;
+    busy ||= !after;
   }
   if (busy) draw();
 }
 
 function resize() {
-  pixel = Math.max(2, Math.round(innerHeight / 270));
-  canvas.width = Math.ceil(innerWidth / pixel);
-  canvas.height = Math.ceil(innerHeight / pixel);
-  canvas.style.width = canvas.width * pixel + "px";
-  canvas.style.height = canvas.height * pixel + "px";
-  place = arrange();
-  Object.assign(desk, place);
+  const { clientWidth, clientHeight } = canvas;
+  cell = clientHeight > 1200 ? 4 : clientWidth < 500 ? 2 : 3;
+  const width = Math.max(1, Math.round(clientWidth / cell));
+  const height = Math.max(1, Math.round(clientHeight / cell));
+  if (width === scene?.width && height === scene.height) return;
+  Object.assign(canvas, { width, height });
+  scene = layout(width, height, beside.matches);
+  image = context.createImageData(width, height);
+  output = new Uint32Array(image.data.buffer);
+  before = after = null;
+  progress = 1;
+  Object.assign(disc, scene.place(sky.progress), { vx: 0, vy: 0 });
+  if (wanted) showPhoto(wanted);
   draw();
 }
 
-addEventListener("resize", resize);
-addEventListener("hashchange", openPage);
-
-addEventListener("keydown", event => {
-  if (event.altKey || event.ctrlKey || event.metaKey) return;
-  if (event.key === "Escape" && page() !== "menu") location.hash = "menu";
-  if (event.key === "Enter" && document.activeElement === document.body) currentLink().click();
-  const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
-  if (!step) return;
-  event.preventDefault();
-  const links = linksOf(page());
-  links[((cursors[page()] ?? 0) + step + links.length) % links.length].focus();
-});
-
-setCursor(0);
-setupLanguages(() => { place = arrange(); });
-if (still.matches) Object.assign(view, REST);
+readColors();
+setupLanguages();
+tellTime();
+setInterval(tellTime, 10_000);
 resize();
-// Words and letter shapes change the size of the text, and with it the room for the desk.
-document.fonts.addEventListener("loadingdone", () => { place = arrange(); });
-for (const link of linksOf("projects")) picture(link.dataset.screen);
+// A visit begins with a sunrise. Going from page to page does not.
+if (!still.matches && !document.referrer.startsWith(location.origin)) disc.y = scene.horizon + scene.radius;
+new ResizeObserver(resize).observe(canvas);
+dark.addEventListener("change", () => {
+  readColors();
+  if (wanted) showPhoto(wanted);
+  stale = true;
+});
 requestAnimationFrame(frame);

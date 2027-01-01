@@ -1,0 +1,1 @@
+{% if include.note.titles %}{% for title in include.note.titles %}<span lang="{{ title[0] }}">{{ title[1] | escape }}</span>{% endfor %}{% else %}{{ include.note.title | escape }}{% endif %}

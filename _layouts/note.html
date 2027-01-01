@@ -1,0 +1,9 @@
+---
+layout: page
+---
+<article{% if page.lang %} lang="{{ page.lang }}"{% endif %}>
+  <h1>{% include title.html note=page %}</h1>
+  <p class="label"><time datetime="{{ page.date | date: "%Y-%m-%d" }}">{{ page.date | date: "%d.%m.%Y" }}</time></p>
+  {{ content }}
+</article>
+<p class="label"><a class="more" href="/all/">View all</a></p>
